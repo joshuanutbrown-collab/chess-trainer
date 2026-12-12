@@ -91,6 +91,14 @@ button:disabled{opacity:.45;cursor:default}
 .status{font-size:13px;color:var(--mute)}
 textarea{width:100%;min-height:90px;font-size:16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:8px}
 details summary{cursor:pointer;font-weight:800;font-size:15px;min-height:28px}
+input{font:inherit;font-size:16px;color:inherit;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;flex:1}
+input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.games{display:grid;gap:6px;margin-top:10px;max-height:420px;overflow:auto}
+.games button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;text-align:left;padding:8px 10px;height:auto;align-items:center;font-weight:400}
+.games button.on{border-color:var(--acc);border-width:2px}
+.games b{grid-row:span 2;width:44px;text-align:center;border-radius:6px;padding:4px 0;color:#fff;font-size:13px}
+.games strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.games small{color:var(--mute);font-size:13px}
 footer{max-width:1240px;margin:0 auto;padding:0 16px 24px;font-size:13px;color:var(--mute)}
 footer a{color:inherit}
 @media(prefers-reduced-motion:reduce){.evbar i{transition:none}}
@@ -126,6 +134,12 @@ footer a{color:inherit}
 </div>
 <div class="row" style="margin-top:12px"><button id="hintBtn">Hint</button><button id="backBtn">Take back</button><button id="flipBtn">Flip</button><button id="evBtn" aria-pressed="true">Eval bar</button></div>
 <div class="status" id="status" style="margin-top:8px">Loading engine…</div>
+</div>
+<div class="card" id="ccCard">
+<h2>Your chess.com games</h2>
+<form class="row" id="ccForm"><input id="ccUser" placeholder="chess.com username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="chess.com username"><button class="pri">Load games</button></form>
+<div class="status" id="ccMsg" style="margin-top:6px">Finished games only. Tap one to review it with Stockfish.</div>
+<div class="games" id="ccList"></div>
 </div>
 <div class="card coach" id="coach"><span class="tag" id="ctag">Your move</span><p id="cmsg">Make a move. After each one the coach rates it and shows a better option if there was one.</p><div class="row" id="cbtns"></div></div>
 <div class="card">
@@ -277,7 +291,7 @@ function cancelEngine(){gen++;thinking=false;opp.stopAll()}
 /* ---------- moves ---------- */
 function applyMove(mv){
   const g=gameAt(n());const m=g.move(mv);if(!m)return false;
-  if(view<n()){moves.length=view;fens.length=view+1}
+  if(view<n()){moves.length=view;fens.length=view+1;S.result=null}
   moves.push(m);fens.push(g.fen());view=n();sel=null;targets=[];hint=null;showBetter=null;
   save();update();pump();maybeEngine();return true;
 }
@@ -307,7 +321,7 @@ function retryFrom(i){cancelEngine();moves.length=i;fens.length=i+1;view=i;hint=
 function newGame(){
   cancelEngine();
   S.color=S.pick==='r'?(Math.random()<.5?'w':'b'):(S.pick||S.color);S.orient=S.color;
-  rebuild(START,[]);hint=null;showBetter=null;save();update();pump();maybeEngine();
+  S.me=null;S.result=null;rebuild(START,[]);hint=null;showBetter=null;save();update();pump();maybeEngine();
 }
 
 /* ---------- board rendering ---------- */
@@ -417,16 +431,16 @@ function gameResult(g){
 }
 function renderCoach(){
   const tag=$('ctag'),msg=$('cmsg'),btns=$('cbtns'),card=$('coach');
-  const g=gameAt(view),res=view===n()?gameResult(g):null;
+  const g=gameAt(view),res=view===n()?(gameResult(g)||(S.me&&S.mode==='analyze'?S.result:null)):null;
   // which move to comment on: in play mode the player's latest move up to view; otherwise the move just played
   let i=view-1;
   if(S.mode==='play')while(i>=0&&moves[i].color!==S.color)i--;
   btns.innerHTML='';
   const set=(t,col,m)=>{tag.textContent=t;tag.style.background=col;card.style.borderLeftColor=col;msg.textContent=m};
   if(res){
-    const won=S.mode==='play'&&((res.startsWith('White')&&S.color==='w')||(res.startsWith('Black')&&S.color==='b'));
-    set(res.startsWith('Draw')?'Draw':won?'You won':'Game over','var(--ink)',res+'. Scroll the move list or use the arrows to review where the game turned.');
-    btns.innerHTML='<button class="pri" data-a="new">Play again</button>';
+    const mine=S.mode==='play'?S.color:S.me;const won=/^You won/.test(res)||(!!mine&&((res.startsWith('White')&&mine==='w')||(res.startsWith('Black')&&mine==='b')));
+    set(/Draw/.test(res)?'Draw':won?'You won':(mine||/^You lost/.test(res))?'You lost':'Game over','var(--ink)',res+'. Scroll the move list or use the arrows to review where the game turned.');
+    btns.innerHTML=S.me&&S.mode==='analyze'?'<button class="pri" data-a="mist" data-i="0">Go to your first mistake</button>':'<button class="pri" data-a="new">Play again</button>';
     return;
   }
   if(i<0){
@@ -436,7 +450,7 @@ function renderCoach(){
   const c=classify(i),m=moves[i];
   if(!c){set('Analysing…','var(--mute)',`Checking ${m.san}…`);return}
   const [name,col]=CLS[c.cls];
-  const who=S.mode==='play'?'You played':(m.color==='w'?'White played':'Black played');
+  const who=S.mode==='play'||(S.me&&m.color===S.me)?'You played':S.me?'Your opponent played':(m.color==='w'?'White played':'Black played');
   const bestSan=c.a.best?uciToSan(fens[i],c.a.best):'';
   let t=`${who} ${m.san}. `;
   if(c.cls==='best')t+=c.a.best&&uciToSan(fens[i],c.a.best)===m.san?'That is the engine’s top choice.':'Practically as good as the engine’s top choice.';
@@ -450,19 +464,20 @@ function renderCoach(){
   if(c.cls!=='best'&&c.a.best){
     btns.innerHTML=`<button data-a="better" data-i="${i}">Show ${bestSan}</button>`+(S.mode==='play'&&i>=n()-2?`<button data-a="retry" data-i="${i}">Try again</button>`:'');
   }
+  if(S.me&&S.mode==='analyze')btns.innerHTML+=`<button data-a="mist" data-i="${view}">Next mistake ▶\uFE0E</button>`;
 }
 function renderSummary(){
   const done=moves.length&&moves.every((m,i)=>classify(i));
   if(moves.length<4){$('sumCard').hidden=true;return}
   $('sumCard').hidden=false;
-  const side=S.mode==='play'?[S.color]:['w','b'];
+  const rev=S.me&&S.mode==='analyze',side=S.mode==='play'?[S.color]:rev?[S.me,S.me==='w'?'b':'w']:['w','b'];
   const stats={w:{acc:[],c:{}},b:{acc:[],c:{}}};
   moves.forEach((m,i)=>{const c=classify(i);if(!c)return;stats[m.color].acc.push(c.acc);stats[m.color].c[c.cls]=(stats[m.color].c[c.cls]||0)+1});
   const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):'–';
   $('sumTitle').textContent=done?'Game review':'Game review (analysing…)';
-  $('sum').innerHTML=side.map(s=>`<div><strong>${avg(stats[s].acc)}%</strong>${S.mode==='play'?'Your accuracy':(s==='w'?'White':'Black')+' accuracy'}</div>`).join('')+
+  $('sum').innerHTML=side.map(s=>`<div><strong>${avg(stats[s].acc)}%</strong>${S.mode==='play'||(rev&&s===S.me)?'Your accuracy':rev?'Opponent accuracy':(s==='w'?'White':'Black')+' accuracy'}</div>`).join('')+
     (S.mode==='play'?`<div><strong>${avg(stats[S.color==='w'?'b':'w'].acc)}%</strong>Engine accuracy (level ${S.level})</div>`:'');
-  const me=S.mode==='play'?stats[S.color].c:Object.fromEntries(Object.keys(CLS).map(k=>[k,(stats.w.c[k]||0)+(stats.b.c[k]||0)]));
+  const me=S.mode==='play'?stats[S.color].c:rev?stats[S.me].c:Object.fromEntries(Object.keys(CLS).map(k=>[k,(stats.w.c[k]||0)+(stats.b.c[k]||0)]));
   const tot=Math.max(1,...Object.values(me));
   $('bars').innerHTML=Object.entries(CLS).map(([k,[nm,col]])=>`<div><span>${nm}</span><u style="background:${col};width:${(me[k]||0)/tot*100}%"></u><b>${me[k]||0}</b></div>`).join('');
 }
@@ -486,7 +501,7 @@ function update(){renderBoard();renderEval();renderMoves();renderCoach();renderS
 $('lvlSeg').innerHTML=LEVELS.map((_,i)=>`<button title="${ELO[i]}">${i+1}</button>`).join('');
 $('lvlSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.level=[...b.parentNode.children].indexOf(b)+1;save();update()});
 $('colSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.pick=b.dataset.c;save();renderControls()});
-$('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.m;cancelEngine();save();update();maybeEngine()});
+$('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.m;if(S.mode==='play'){S.me=null;S.result=null}cancelEngine();save();update();maybeEngine()});
 $('newBtn').onclick=newGame;
 $('backBtn').onclick=takeback;
 $('flipBtn').onclick=()=>{S.orient=S.orient==='w'?'b':'w';save();update()};
@@ -500,6 +515,11 @@ $('cbtns').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const i=+b.dataset.i;
   if(b.dataset.a==='new')newGame();
+  if(b.dataset.a==='mist'){
+    const k=moves.findIndex((m,j)=>j>=i&&m.color===S.me&&['inacc','mist','blun'].includes((classify(j)||{}).cls));
+    if(k<0){setStatus(moves.every((m,j)=>classify(j))?'No more mistakes after this point.':'Still analysing the rest of the game, try again shortly.');return}
+    view=k+1;sel=null;targets=[];hint=null;showBetter=null;update();pump();window.scrollTo({top:0,behavior:'smooth'});
+  }
   if(b.dataset.a==='retry')retryFrom(i);
   if(b.dataset.a==='better'){const c=classify(i);view=i;showBetter=c.a.best;hint=null;update();showBetter=c.a.best;drawArrows()}
 });
@@ -519,23 +539,87 @@ async function copy(t,label){
 }
 $('copyPgn').onclick=()=>copy(pgnText(),'PGN');
 $('copyFen').onclick=()=>copy(fens[view],'FEN');
+function loadText(t){
+  const g=new Chess();
+  if(g.load_pgn(t,{sloppy:true})){rebuild(g.header().FEN||START,g.history())}
+  else if(g.validate_fen(t).valid){rebuild(t,[])}
+  else return false;
+  return true;
+}
 $('loadBtn').onclick=()=>{
   const t=$('io').value.trim();if(!t)return;
-  const g=new Chess();
   cancelEngine();
-  if(g.load_pgn(t,{sloppy:true})){
-    const hist=g.history();const fenH=g.header().FEN;
-    rebuild(fenH||START,hist);
-  }else if(g.validate_fen(t).valid){rebuild(t,[])}
-  else{$('ioMsg').textContent='That is not a PGN or FEN I can read.';return}
-  S.mode='analyze';save();update();pump();
+  if(!loadText(t)){$('ioMsg').textContent='That is not a PGN or FEN I can read.';return}
+  S.mode='analyze';S.me=null;S.result=null;save();update();pump();
   $('ioMsg').textContent=`Loaded ${n()} moves. Review runs in the background; coloured dots appear as each move is rated.`;
 };
+
+/* ---------- chess.com games ---------- */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DRAWS=['agreed','repetition','stalemate','insufficient','50move','timevsinsufficient'];
+const HOW={checkmated:'by checkmate',resigned:'by resignation',timeout:'on time',abandoned:'by abandonment',agreed:'by agreement',repetition:'by repetition',stalemate:'by stalemate',insufficient:'(insufficient material)','50move':'by the 50-move rule',timevsinsufficient:'(timeout vs insufficient material)'};
+let ccGames=[],ccUser='',ccOn=-1;
+try{const c=JSON.parse(localStorage.getItem('sf-cc')||'null');if(c){ccGames=c.games;ccUser=c.user}}catch(e){}
+function ccInfo(g){
+  const me=g.white.username.toLowerCase()===ccUser?'w':'b',mine=me==='w'?g.white:g.black,opp=me==='w'?g.black:g.white;
+  const r=mine.result,out=r==='win'?'W':DRAWS.includes(r)?'D':'L';
+  const how=HOW[out==='W'?opp.result:r]||'';
+  const result=out==='W'?`You won ${how}`:out==='D'?`Draw ${how}`:`You lost ${how}`;
+  const[base,inc]=String(g.time_control).split('+');
+  const tc=base.includes('/')?'Daily':`${Math.round(base/60)||(base+'s')}${inc?'+'+inc:''}`;
+  const d=new Date(g.end_time*1000).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  return{me,opp,out,result:result.trim(),tc,d};
+}
+function renderCC(){
+  $('ccUser').value=ccUser||$('ccUser').value;
+  const col={W:'var(--best)',D:'var(--mute)',L:'var(--blun)'};
+  $('ccList').innerHTML=ccGames.map((g,k)=>{const x=ccInfo(g);
+    return `<button data-k="${k}" class="${k===ccOn?'on':''}"><b style="background:${col[x.out]}">${x.out==='W'?'Won':x.out==='D'?'Draw':'Lost'}</b><strong>vs ${esc(x.opp.username)} (${esc(x.opp.rating)})</strong><small>${esc(g.time_class)} ${esc(x.tc)} · ${x.me==='w'?'White':'Black'} · ${esc(x.d)}</small></button>`}).join('');
+}
+async function getJSON(url){
+  const r=await fetch(url,{cache:'no-store'});
+  if(r.status===404)throw new Error('nouser');
+  if(!r.ok)throw new Error('http '+r.status);
+  return r.json();
+}
+async function loadCC(user){
+  user=user.trim().toLowerCase();
+  if(!/^[a-z0-9_-]{3,25}$/.test(user)){$('ccMsg').textContent='That doesn’t look like a chess.com username.';return}
+  $('ccMsg').textContent='Fetching your games from chess.com…';
+  try{
+    const{archives=[]}=await getJSON(`https://api.chess.com/pub/player/${user}/games/archives`);
+    let games=[];
+    for(const url of archives.slice(-3).reverse()){
+      const j=await getJSON(url);
+      games.push(...(j.games||[]).filter(g=>g.rules==='chess'&&g.pgn));
+      if(games.length>=30)break;
+    }
+    games.sort((a,b)=>b.end_time-a.end_time);
+    ccGames=games.slice(0,30);ccUser=user;ccOn=-1;
+    try{localStorage.setItem('sf-cc',JSON.stringify({user,games:ccGames}))}catch(e){}
+    renderCC();
+    $('ccMsg').textContent=ccGames.length?`Your last ${ccGames.length} games. Tap one to review it.`:'No finished standard chess games found in the last 3 months.';
+  }catch(e){
+    $('ccMsg').textContent=e.message==='nouser'?'chess.com has no player with that username.':navigator.onLine?'Couldn’t reach chess.com just now. Try again in a minute.':'You’re offline. Connect to load new games; saved games below still work.';
+  }
+}
+$('ccForm').addEventListener('submit',e=>{e.preventDefault();loadCC($('ccUser').value)});
+$('ccList').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const g=ccGames[+b.dataset.k],x=ccInfo(g);
+  cancelEngine();
+  if(!loadText(g.pgn)){$('ccMsg').textContent='Couldn’t read that game.';return}
+  ccOn=+b.dataset.k;S.mode='analyze';S.me=x.me;S.orient=x.me;S.result=x.result;
+  save();update();renderCC();pump();
+  $('ccMsg').textContent=`Reviewing vs ${x.opp.username}. Coloured dots appear as Stockfish rates each move; use “Next mistake” to jump between your errors.`;
+  window.scrollTo({top:0,behavior:'smooth'});
+});
 
 /* ---------- start ---------- */
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(!S.pick)S.pick=S.color;
 rebuild(S.startFen||START,S.sans||[]);
+renderCC();
 update();
 }
 </script>
