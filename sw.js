@@ -1,16 +1,41 @@
-const CACHE='chess-trainer-v2';
-const FILES=['./','index.html','sf.js','chess.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+// App files: network first (so updates arrive), cache when offline or slow.
+// Engine, font, icons, openings: cache first. The 95 MB engine has its own cache so app updates never re-download it.
+// Every same-origin response gets COOP/COEP headers: static hosts can't send them, and multithreaded Stockfish needs them.
+const APP='chess-trainer-v3',ENGINE='chess-trainer-engine-19';
+const LITE=['engine/stockfish-19-lite-single.js','engine/stockfish-19-lite-single.wasm'];
+const SHELL=['./','index.html','app.css','app.js','engine.js','chess.js','pieces.svg','openings.json','archivo.woff2','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
+const isolate=r=>{
+  if(!r||r.status!==200)return r;
+  const h=new Headers(r.headers);
+  h.set('Cross-Origin-Opener-Policy','same-origin');h.set('Cross-Origin-Embedder-Policy','require-corp');h.set('Cross-Origin-Resource-Policy','same-origin');
+  return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h});
+};
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  await (await caches.open(APP)).addAll(SHELL.map(u=>new Request(u,{cache:'reload'})));
+  const c=await caches.open(ENGINE);
+  for(const u of LITE)if(!await c.match(u))await c.add(u);
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const k of await caches.keys())if(k.startsWith('chess-trainer')&&k!==APP&&k!==ENGINE)await caches.delete(k);
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch',e=>{
-  const req=e.request;if(req.method!=='GET')return;
-  const url=new URL(req.url);
-  // chess.com data: always ask the network; the page keeps its own saved copy for offline use
-  if(url.hostname==='api.chess.com')return;
-  // app files and fonts: answer from the cache at once, refresh it in the background
-  e.respondWith(caches.open(CACHE).then(async c=>{
-    const hit=await c.match(req,{ignoreSearch:true});
-    const net=fetch(req).then(res=>{if(res.ok||res.type==='opaque')c.put(req,res.clone());return res}).catch(()=>hit||c.match('index.html'));
-    return hit||net;
-  }));
+  const req=e.request,url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==location.origin)return;
+  const engine=url.pathname.includes('/engine/'),fresh=req.mode==='navigate'||/\.(html|js|css|webmanifest)$/.test(url.pathname);
+  e.respondWith((async()=>{
+    const c=await caches.open(engine?ENGINE:APP),key=url.origin+url.pathname;
+    const fromNet=async opt=>{
+      const r=await fetch(req.url,opt);
+      if(r.status===200)e.waitUntil(c.put(key,r.clone()).catch(()=>{}));
+      return r;
+    };
+    if(engine||!fresh)return isolate(await c.match(key)||await fromNet());
+    const hit=await c.match(key);
+    if(!hit)return isolate(await fromNet());
+    const net=fromNet({cache:'no-cache'}).then(r=>r.ok?r:hit).catch(()=>hit);
+    e.waitUntil(net);
+    return isolate(await Promise.race([net,new Promise(r=>setTimeout(()=>r(hit),2500))]));
+  })());
 });
