@@ -3,7 +3,7 @@
 Play Stockfish 19 in your browser and get coached on every move.
 
 - **Play**: eight levels, from a blundering beginner to full strength. Every move is rated, with a plain explanation and the better move.
-- **Review**: load recent chess.com games by username (public API, no login) or paste a PGN/FEN. Evaluation graph, top three engine lines, opening names, accuracy. Move a piece mid-game to explore a side line, then go back.
+- **Review**: load recent chess.com games by username (public API, no login) or paste a PGN/FEN. Stockfish's top three choices for every move (tap one to open that position), evaluation graph, opening names, accuracy. Move a piece mid-game to explore a side line, then go back. Save any position with a note and reopen it later exactly where you were. Analysis is kept per position, so reopened games don't start from scratch.
 - **Practice**: your own mistakes are saved as puzzles and come back at growing intervals.
 - **You**: your name, board theme, piece set, light or dark, plus your record and accuracy history.
 

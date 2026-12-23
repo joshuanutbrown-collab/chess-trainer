@@ -25,7 +25,7 @@ h1{font-size:clamp(20px,2.4vw,28px);line-height:1.1;margin:0;font-weight:800}
 main{max-width:1240px;margin:0 auto;padding:8px 16px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:24px;align-items:start}
 .left{position:sticky;top:8px}
 .stage{display:flex;gap:10px;justify-content:center}
-.bcol{width:min(100%,calc(100vh - 210px));min-width:260px}
+.bcol{width:min(100%,calc(100vh - 262px));min-width:260px}
 .evbar{width:20px;flex:none;margin:32px 0;border-radius:5px;overflow:hidden;background:var(--evb);position:relative;display:flex;flex-direction:column-reverse;box-shadow:0 0 0 1px var(--line)}
 .evbar i{display:block;height:50%;background:var(--evw);transition:height .4s}
 .evbar b{position:absolute;left:0;right:0;font-size:10px;text-align:center;font-weight:800}
@@ -125,3 +125,23 @@ main{grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 12px 20px}.left{po
 @media(prefers-reduced-motion:reduce){.evbar i{transition:none}}
 .tools button,.eng button{background:var(--panel);box-shadow:0 1px 2px rgb(15 25 35/.08)}
 .graph u{background:light-dark(color-mix(in oklab,var(--acc) 60%,#fff),var(--acc))}
+.tools .save{display:flex;align-items:center;justify-content:center;gap:6px}.tools .save svg{width:16px;height:16px;fill:none;margin:0}
+.save[aria-pressed=true]{color:var(--acc)}.tools .save[aria-pressed=true] svg{fill:currentColor}
+.noterow{display:flex;max-width:440px;margin:8px auto 0}
+.flag{width:12px;height:12px;fill:currentColor;margin-left:auto;flex:none;opacity:.75}
+#savedBox{margin-top:16px}#savedN{color:var(--mute);font-weight:500}#savedMsg button{min-height:32px;margin-left:6px;font-size:13px}
+.saved{display:grid;gap:6px;max-height:380px;overflow:auto}
+.sv{display:grid;grid-template-columns:minmax(0,1fr) 44px;background:var(--soft);border-radius:8px;border:1px solid transparent}.sv.on{border-color:var(--acc)}
+.sv button{background:none}.sv button:first-child{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:8px;font-weight:400}
+.sv strong{display:block;font-weight:600}.sv em{font-style:normal;font-weight:500;color:var(--mute);margin-left:4px}.sv small{color:var(--mute);font-size:13px;display:block}
+.nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;overflow-wrap:anywhere}
+.thumb{width:64px;height:64px;border-radius:5px}
+.sv button[data-del]{padding:0;display:grid;place-items:center;color:var(--mute)}.sv button[data-del] svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none}
+@media(max-width:480px){.tools .save{padding:0 8px}.tools button{padding:0 8px}}
+.sv button:hover:not(:disabled){border-color:transparent}.sv:hover{border-color:var(--acc)}
+@media(max-width:520px){.tools:has(.save:not([hidden])){flex-wrap:wrap}.tools:has(.save:not([hidden])) .gap{display:block;flex:0 0 100%;height:0}}
+.top{margin:0 0 12px}.top .lab,.lines .lab{margin-bottom:4px;font-size:13px;color:var(--mute)}
+.top button{display:grid;grid-template-columns:22px 62px 50px minmax(0,1fr);gap:8px;width:100%;min-height:40px;align-items:center;text-align:left;padding:0 8px;font-weight:400;background:none;border-radius:8px}
+.top button.on{background:var(--soft)}
+.top i{font-style:normal;font-size:12px;font-weight:700;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--ink)}.top button:nth-of-type(1) i{background:var(--acc);color:var(--onacc)}
+.top strong{font-weight:700}.top b{font-weight:500;font-variant-numeric:tabular-nums}.top span{color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

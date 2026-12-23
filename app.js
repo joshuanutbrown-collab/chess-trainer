@@ -40,12 +40,14 @@ const myColor=()=>S.mode==='play'?S.color:S.mode==='analyze'?S.me:null;
 
 function save(){
   const g=stash||{mode:S.mode,orient:S.orient,startFen:S.startFen,sans:branch?branch.sans:moves.map(m=>m.san)};
-  store.set('sf-trainer',{...S,...g,view:undefined});
+  store.set('sf-trainer',{...S,...g,view:stash?stash.view:branch?branch.at:view});
 }
 function rebuild(startFen,sans){
   const c=new Chess(startFen);fens=[c.fen()];moves=[];
   for(const s of sans){const m=c.move(s,{sloppy:true});if(!m)break;moves.push(m);fens.push(c.fen())}
-  S.startFen=startFen;view=n();clearMarks();countBook();
+  S.startFen=startFen;view=n();
+  const t=terminal(fens[n()]);if(t)evals.set(fenKey(fens[n()]),t);
+  clearMarks();countBook();
 }
 function countBook(){bookN=0;while(bookN<n()&&book[fenKey(fens[bookN+1])])bookN++}
 function clearMarks(){sel=null;targets=[];arrow=null}
@@ -173,13 +175,14 @@ function pump(){
   const need=k=>k>=0&&k<fens.length&&(!evAt(k)||evAt(k).eng<rank);
   if(analysing){if(analysing.deep&&analysing.key!==fenKey(fens[view]))ana.stop();return}
   let i=[view,view-1].find(need),deep=false;
-  if(i==null&&!thinking&&evAt(view)&&!evAt(view).deep){i=view;deep=true}
+  if(i==null&&!thinking&&evAt(view)&&!evAt(view).deep){i=view;deep=evAt(view).eng<=rank}
+  if(i===view&&!deep&&!need(view))i=null; // analysed by the stronger engine already
   if(i==null)i=[...fens.keys()].find(need);
   if(i==null)return;
   const fen=fens[i],key=fenKey(fen),t=terminal(fen);
   if(t){evals.set(key,t);update();return pump()}
   const job=analysing={key,deep},was=rank;
-  const lim=deep?{depth:26,movetime:rank===2?5000:2500,multipv:3}:{depth:rank===2?18:14,movetime:rank===2?600:450};
+  const lim=deep?{depth:26,movetime:rank===2?5000:2500,multipv:3}:{depth:rank===2?18:14,movetime:rank===2?900:700,multipv:3};
   ana.run(fen,{...lim,options:ANA_OPT,onInfo:deep?ls=>{
     const old=evals.get(key);
     if(analysing===job&&ls[0].depth>=(old.depth||0)&&ls.length>1){evals.set(key,toEval(fen,ls));if(fenKey(fens[view])===key)renderEval()}
@@ -187,8 +190,77 @@ function pump(){
     if(analysing===job)analysing=null;
     if(r&&r.lines.length&&was===rank&&!(r.stopped&&deep))evals.set(key,toEval(fen,r.lines,{deep}));
     if(r&&!r.lines.length&&!evals.has(key))evals.set(key,{lines:[{cp:0,pv:[]}],best:r.best,eng:rank,deep:true});
-    collect();record();update();pump();
+    keepEvals();collect();record();update();pump();
   });
+}
+
+/* ---------- analysis kept between visits, one entry per position ---------- */
+const EVAL_CAP=1500;
+const slim=e=>({l:e.lines.map(x=>({cp:x.cp,mate:x.mate,pv:x.pv.slice(0,10)})),b:e.best,d:e.depth,g:e.eng,p:e.deep?1:0});
+const unslim=e=>({lines:e.l,best:e.b,depth:e.d,eng:e.g,deep:!!e.p});
+let kept=new Map(store.get('sf-evals',[])),keepT=0;
+for(const[k,e]of kept)evals.set(k,unslim(e));
+function flushEvals(){
+  clearTimeout(keepT);keepT=0;if(S.mode==='drill')return;
+  for(const f of fens){const k=fenKey(f),e=evals.get(k);if(e&&!e.done&&e.lines[0]){kept.delete(k);kept.set(k,slim(e))}} // newest last
+  if(kept.size>EVAL_CAP)kept=new Map([...kept].slice(-EVAL_CAP));
+  store.set('sf-evals',[...kept]);
+  // positions saved before their analysis finished
+  const got=p=>{const e=evals.get(fenKey(p.fen));return !p.e&&e&&!e.done&&e.lines[0]?slim(e):null};
+  if(saved.some(got)&&putSaved(saved.map(p=>{const e=got(p);return e?{...p,e}:p})))renderSaved();
+}
+const keepEvals=()=>{keepT=keepT||setTimeout(flushEvals,1500)};
+addEventListener('pagehide',flushEvals);
+
+/* ---------- saved positions ---------- */
+let saved=store.get('sf-saved',[]),removed=null;
+const posId=()=>S.startFen+'|'+moves.slice(0,view).map(m=>m.san).join(' ');
+const savedHere=()=>S.mode==='analyze'?saved.find(p=>p.id===posId()):null;
+function putSaved(list){
+  try{localStorage.setItem('sf-saved',JSON.stringify(list));saved=list;return true}
+  catch(e){$('savedMsg').textContent='This browser is out of storage, so the change was not saved. Remove some saved positions and try again.';$('savedBox').hidden=false;$('savedMsg').hidden=false;return false}
+}
+function toggleSaved(){
+  const p=savedHere();if(p)return removeSaved(p.id);
+  const e=evAt(view),m=moves[view-1],f=view?fens[view-1].split(' '):null;
+  removed=null;
+  putSaved([{id:posId(),t:Date.now(),fen:fens[view],startFen:S.startFen,sans:moves.map(x=>x.san),ply:view,orient:S.orient,me:S.me||null,vs:S.vs||null,result:S.result||null,
+    move:m?`${f[5]}${f[1]==='w'?'.':'…'} ${m.san}`:'Start position',note:'',main:branch,e:e&&!e.done?slim(e):null},...saved]);
+  update();
+}
+function removeSaved(id){
+  const at=saved.findIndex(p=>p.id===id);if(at<0)return;
+  const p=saved[at];if(putSaved(saved.filter(x=>x!==p)))removed={p,at};
+  update();
+}
+function openSaved(p){
+  cancelEngine();S.me=p.me;S.vs=p.vs;S.result=p.result;S.orient=p.orient;ccOn=-1;
+  branch=null;rebuild(p.startFen,p.sans);branch=p.main||null;view=Math.min(p.ply,n());
+  if(p.e&&!evAt(view))evals.set(fenKey(p.fen),unslim(p.e));
+  save();update();renderCC();pump();
+  if(matchMedia('(max-width:860px)').matches)scrollTo({top:0,behavior:'smooth'});
+}
+function thumb(p){
+  let x=0,y=0,o='';const flip=p.orient==='b';
+  for(const ch of p.fen.split(' ')[0]){
+    if(ch==='/'){y++;x=0}else if(/\d/.test(ch))x+=+ch;
+    else{const l=ch.toLowerCase();o+=`<use href="#${S.set}-${ch===l?'b':'w'}${l.toUpperCase()}" x="${flip?7-x:x}" y="${flip?7-y:y}" width="1" height="1"/>`;x++}
+  }
+  return `<svg class="thumb" viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" fill="var(--lt)"/><path fill="var(--dk)" d="${[...Array(32).keys()].map(i=>{const r=i>>2;return`M${(i%4)*2+(r%2?0:1)} ${r}h1v1h-1z`}).join('')}"/>${o}</svg>`;
+}
+let savedSig='';
+function renderSaved(){
+  const here=savedHere(),rev=S.mode==='analyze',b=$('saveBtn');
+  b.hidden=!rev;b.setAttribute('aria-pressed',!!here);b.lastElementChild.textContent=here?'Saved':'Save';
+  b.title=here?'Remove this saved position':'Save this position';
+  $('noteRow').hidden=!here;
+  if(here&&($('note').dataset.id!==here.id||document.activeElement!==$('note'))){$('note').dataset.id=here.id;$('note').value=here.note}
+  const sig=JSON.stringify([saved.map(p=>[p.id,p.note,!!p.e]),here&&here.id,S.set,removed&&removed.p.id]);if(sig===savedSig)return;savedSig=sig;
+  $('savedBox').hidden=!saved.length&&!removed;
+  $('savedN').textContent=saved.length||'';
+  $('savedMsg').hidden=!removed;
+  if(removed)$('savedMsg').innerHTML=`Removed ${esc(removed.p.move)}. <button data-undo>Put it back</button>`;
+  $('savedList').innerHTML=saved.map((p,i)=>`<div class="sv${here===p?' on':''}"><button data-open="${i}">${thumb(p)}<span><strong>${esc(p.move)}${p.e&&p.e.l[0]?` <em>${fmt(p.e.l[0])}</em>`:''}</strong><small>${esc(p.vs?'vs '+p.vs:'Free board')}${p.main?', side line':''}, ${new Date(p.t).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</small>${p.note?`<span class="nt">${esc(p.note)}</span>`:''}</span></button><button data-del="${i}" aria-label="Remove ${esc(p.move)}" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('');
 }
 
 /* ---------- engine opponent ---------- */
@@ -260,7 +332,7 @@ function newGame(){
 }
 function go(v){
   if(drill)return;
-  const fwd=v===view+1;view=Math.max(0,Math.min(n(),v));clearMarks();
+  const fwd=v===view+1;view=Math.max(0,Math.min(n(),v));clearMarks();save();
   if(fwd&&moves[view-1])sound(moves[view-1]);
   update();pump();
 }
@@ -409,10 +481,13 @@ function slide(from,to){
   el.animate([{transform:`translate(${(a[0]-b[0])*k}%,${(a[1]-b[1])*k}%)`},{transform:'none'}],{duration:180,easing:'ease-out'}).onfinish=()=>{el.parentNode.style.zIndex=''};
 }
 function drawArrows(){
-  if(!arrow){$('arrows').innerHTML='';return}
-  const[a,b]=[sqXY(arrow.uci.slice(0,2)),sqXY(arrow.uci.slice(2,4))].map(p=>[p[0]*100+50,p[1]*100+50]);
-  const L=Math.hypot(b[0]-a[0],b[1]-a[1]),deg=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
-  $('arrows').innerHTML=`<path transform="translate(${a}) rotate(${deg})" style="fill:${arrow.col}" opacity=".9" d="M18 -9H${L-42}V-28L${L-4} 0L${L-42} 28V9H18z"/>`;
+  const list=arrow?[].concat(arrow):[];
+  $('arrows').innerHTML=list.map((r,k)=>{
+    const[a,b]=[sqXY(r.uci.slice(0,2)),sqXY(r.uci.slice(2,4))].map(p=>[p[0]*100+50,p[1]*100+50]);
+    const L=Math.hypot(b[0]-a[0],b[1]-a[1]),deg=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,w=9-k*2,q=.55;
+    return `<path transform="translate(${a}) rotate(${deg})" style="fill:var(--arrow)" opacity="${[.9,.7,.55][k]}" d="M18 ${-w}H${L-42}V${-w*3-1}L${L-4} 0L${L-42} ${w*3+1}V${w}H18z"/>`+
+      (list.length>1?`<g transform="translate(${a[0]+(b[0]-a[0])*q} ${a[1]+(b[1]-a[1])*q})"><circle r="17" style="fill:var(--arrow)" stroke="#fff" stroke-width="3"/><text y="7.5" text-anchor="middle" fill="#fff" font-size="21" font-weight="800">${k+1}</text></g>`:'');
+  }).reverse().join('');
 }
 const boardEl=$('board');
 function sqAt(e){const r=boardEl.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/r.width*8),w=Math.floor((e.clientY-r.top)/r.height*8);return c<0||c>7||w<0||w>7?null:sqName(w,c)}
@@ -464,18 +539,20 @@ function renderEval(){
   t.textContent=l?fmt(l).replace(/[+−]/,''):'';
   const atBottom=(w>=50)!==flipped;t.style.top=atBottom?'auto':'3px';t.style.bottom=atBottom?'3px':'auto';t.style.color=w>=50?'#2a2f35':'#f6f5f1';
   const show=e&&!e.done&&(S.mode==='analyze'||(S.mode==='play'&&S.lines));
-  $('lines').innerHTML=show?e.lines.map((x,k)=>x.pv.length?`<button data-u="${x.pv[0]}" title="Depth ${e.depth}. Click to show the first move."><b>${fmt(x)}</b><span>${esc(pvSan(fens[view],x.pv,10))}</span></button>`:'').join('')+`<div class="status" style="color:var(--mute);font-size:13px">Depth ${e.depth||'…'}</div>`:'';
+  $('lines').innerHTML=show?'<div class="lab">Best moves from here</div>'+e.lines.map((x,k)=>x.pv.length?`<button data-u="${x.pv[0]}" title="Depth ${e.depth}. ${S.mode==='analyze'?'Opens the position after this move.':'Shows this move.'}"><b>${fmt(x)}</b><span>${esc(pvSan(fens[view],x.pv,10))}</span></button>`:'').join('')+`<div class="status" style="color:var(--mute);font-size:13px">Depth ${e.depth||'…'}</div>`:'';
 }
 function renderMoves(){
   const off=fens[0].split(' ')[1]==='b'?1:0,no=+fens[0].split(' ')[5]||1,cells=off?[null]:[];
   moves.forEach((m,i)=>cells.push(i));
+  const marks=new Set();
+  if(S.mode==='analyze'){let id=S.startFen+'|';const ids=new Set(saved.map(p=>p.id));moves.forEach((m,i)=>{id+=(i?' ':'')+m.san;if(ids.has(id))marks.add(i)})}
   let h='';
   for(let k=0;k<cells.length;k+=2){
     h+=`<span>${no+k/2}.</span>`;
     for(const i of[cells[k],cells[k+1]]){
       if(i==null){h+='<span></span>';continue}
       const c=classify(i);
-      h+=`<button data-i="${i+1}" class="${view===i+1?'cur':''}">${c?`<i style="background:${CLS[c.cls][1]}" title="${CLS[c.cls][0]}"></i>`:'<i></i>'}${moves[i].san}${c&&BAD.includes(c.cls)?CLS[c.cls][2]:''}</button>`;
+      h+=`<button data-i="${i+1}" class="${view===i+1?'cur':''}">${c?`<i style="background:${CLS[c.cls][1]}" title="${CLS[c.cls][0]}"></i>`:'<i></i>'}${moves[i].san}${c&&BAD.includes(c.cls)?CLS[c.cls][2]:''}${marks.has(i)?'<svg class="flag" viewBox="0 0 24 24" aria-label="Saved"><path d="M6 3h12v18l-6-5-6 5z"/></svg>':''}</button>`;
     }
   }
   const el=$('moves');el.innerHTML=h||'<span style="grid-column:1/-1">No moves yet.</span>';
@@ -530,13 +607,32 @@ function renderCoach(){
   let t=m.san+' is ';
   if(c.cls==='book')t+=`a known opening move${book[fenKey(fens[i+1])]?` (${book[fenKey(fens[i+1])].slice(4)})`:''}.`;
   else if(c.top)t+='exactly what Stockfish would play.';
+  else if(rankOf(i,c)>0&&!BAD.includes(c.cls))t+=`Stockfish’s ${['','second','third'][rankOf(i,c)]} choice. ${best} came first.`;
   else if(c.cls==='best')t+=`as good as Stockfish’s first choice, ${best}.`;
   else if(c.cls==='good')t+=`a solid move. ${best} was slightly more precise.`;
   else t=explain(i,c);
   let b=back;
-  if(best&&c.cls!=='book'&&c.cls!=='best')b+=btn('better',`Show ${best}`,i);
+  if(best&&c.cls!=='book'&&c.cls!=='best')b+=btn('better','Show top 3 on the board',i);
   if(S.mode==='play'&&BAD.includes(c.cls)&&view===n()&&!thinking)b+=btn('retry','Try again',i);
   setCoach(name,col,t,b+next);
+}
+const rankOf=(i,c)=>c.a.lines.findIndex(l=>l.pv[0]===uciOf(moves[i]));
+let topAt=-1;
+function renderTop(){
+  let i=view-1;if(S.mode==='play')while(i>=0&&moves[i].color!==S.color)i--;
+  const a=!drill&&i>=0?evAt(i):null,ls=a?a.lines.slice(0,3).filter(l=>l.pv[0]):[];
+  topAt=i;$('top').hidden=!ls.length;if(!ls.length)return;
+  const f=fens[i].split(' ');
+  $('top').innerHTML=`<div class="lab">Stockfish’s top 3 for move ${f[5]}${f[1]==='w'?'':', Black'}</div>`+ls.map((l,k)=>{
+    const you=l.pv[0]===uciOf(moves[i]);
+    return `<button data-u="${l.pv[0]}" class="${you?'on':''}" title="${S.mode==='analyze'?'Open this position':'Show on the board'}"><i>${k+1}</i><strong>${esc(sanOf(fens[i],l.pv[0]))}</strong><b>${fmt(l)}</b><span>${you?'Played':esc(playPv(fens[i],l.pv,6).slice(1).map(m=>m.san).join(' '))}</span></button>`}).join('');
+}
+function openTop(u){
+  const i=topAt;
+  if(S.mode==='play'){view=i;clearMarks();arrow={uci:u};update();pump();return}
+  if(u===uciOf(moves[i])){go(i+1);return}
+  const had=branch;view=i;applyMove(mv(u));
+  if(branch&&!had){branch.at=i+1;save()} // "Back to the game" returns to the move being compared
 }
 function renderDrillCoach(){
   const d=drill.item;
@@ -572,10 +668,11 @@ function renderControls(){
   if(S.mode==='drill'){const a=active().length,l=drills.length-a;$('pDrill').innerHTML=`<div class="note" style="margin:0">${a} position${a===1?'':'s'} in rotation, ${k} due now, ${l} learned.</div>`}
   $('nPrev').disabled=$('nFirst').disabled=!!drill||view===0;$('nNext').disabled=$('nLast').disabled=!!drill||view===n();
   $('backBtn').disabled=!!drill||!n()||(S.mode==='analyze'&&!branch&&!!S.me);
+  $('backBtn').hidden=S.mode==='analyze'&&!branch&&!!S.me;
   $('hintBtn').disabled=drill?drill.state!=='ask':!(evAt(view)&&evAt(view).best)||!!resultAt(view)||(S.mode==='play'&&(thinking||view<n()));
   for(const c of $('toggles').querySelectorAll('input'))c.checked=!!S[c.dataset.k];
 }
-function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderSummary();renderControls()}
+function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderControls();renderSaved()}
 
 /* ---------- events ---------- */
 $('lvlSeg').innerHTML=LEVELS.map((l,i)=>`<button title="${l.n}" aria-label="Level ${i+1}, ${l.n}">${i+1}</button>`).join('');
@@ -584,21 +681,31 @@ onBtn('lvlSeg',b=>{S.level=[...b.parentNode.children].indexOf(b)+1;save();update
 onBtn('colSeg',b=>{S.pick=b.dataset.c;save();renderControls()});
 onBtn('tabs',b=>{const m=b.dataset.m;youTab=m==='you';if(!youTab&&m!==S.mode)setMode(m);else renderControls()});
 onBtn('moves',b=>go(+b.dataset.i));
-onBtn('lines',b=>{arrow={uci:b.dataset.u,col:'var(--arrow)'};drawArrows()});
+onBtn('lines',b=>{if(S.mode==='analyze')applyMove(mv(b.dataset.u));else{arrow={uci:b.dataset.u};drawArrows()}});
+onBtn('top',b=>openTop(b.dataset.u));
 $('toggles').addEventListener('change',e=>{S[e.target.dataset.k]=e.target.checked;save();update()});
+$('saveBtn').onclick=toggleSaved;
+$('note').addEventListener('input',e=>{const id=e.target.dataset.id;putSaved(saved.map(p=>p.id===id?{...p,note:e.target.value}:p));renderSaved()});
+$('note').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
+$('savedBox').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.open)openSaved(saved[+b.dataset.open]);
+  if(b.dataset.del)removeSaved(saved[+b.dataset.del].id);
+  if('undo' in b.dataset){const l=[...saved];l.splice(removed.at,0,removed.p);if(putSaved(l))removed=null;update()}
+});
 $('newBtn').onclick=newGame;$('backBtn').onclick=undo;
 $('flipBtn').onclick=()=>{S.orient=S.orient==='w'?'b':'w';save();update()};
 $('hintBtn').onclick=()=>{
   const best=drill?drill.item.best:evAt(view)&&evAt(view).best;
   if(!best)return;
   if(drill){sel=best.slice(0,2);targets=[];drill.failed=true;renderBoard();return} // practice hint: only which piece
-  arrow={uci:best,col:'var(--arrow)'};drawArrows();
+  arrow={uci:best};drawArrows();
 };
 $('nFirst').onclick=()=>go(0);$('nPrev').onclick=()=>go(view-1);$('nNext').onclick=()=>go(view+1);$('nLast').onclick=()=>go(n());
 document.addEventListener('keydown',e=>{
   if(e.target.closest('textarea,input:not([type=checkbox])')||e.ctrlKey||e.metaKey||e.altKey)return;
-  const f={ArrowLeft:'nPrev',ArrowRight:'nNext',f:'flipBtn',h:'hintBtn'}[e.key];
-  if(f){e.preventDefault();$(f).click()}
+  const f={ArrowLeft:'nPrev',ArrowRight:'nNext',f:'flipBtn',h:'hintBtn',s:'saveBtn'}[e.key];
+  if(f&&!$(f).hidden){e.preventDefault();$(f).click()}
 });
 onBtn('cbtns',b=>{
   const i=+b.dataset.i,a=b.dataset.a;
@@ -606,7 +713,7 @@ onBtn('cbtns',b=>{
   if(a==='review'){setMode('analyze');go(0)}
   if(a==='main')backToGame();
   if(a==='retry')retryFrom(i);
-  if(a==='better'){const c=classify(i);if(!c)return;view=i;clearMarks();arrow={uci:c.a.best,col:'var(--arrow)'};update();pump()}
+  if(a==='better'){const c=classify(i);if(!c)return;view=i;clearMarks();arrow=c.a.lines.slice(0,3).filter(l=>l.pv[0]).map(l=>({uci:l.pv[0]}));update();pump()}
   if(a==='mist'){
     const k=moves.findIndex((m,j)=>j>=i&&m.color===S.me&&BAD.includes((classify(j)||{}).cls));
     if(k<0){const all=moves.every((m,j)=>classify(j));setCoach(all?'No more mistakes':'Still analysing',all?'var(--best)':'',all?'None after this point.':'No mistakes found so far. Try again in a moment.',btn('mist','Look again from the start'));return}
@@ -615,7 +722,7 @@ onBtn('cbtns',b=>{
   if(a==='dstart')startDrills();
   if(a==='dnext')nextDrill();
   if(a==='dagain')showDrill();
-  if(a==='dshow'){const d=drill.item;grade(false);showDrill();drill.state='shown';arrow={uci:d.best,col:'var(--arrow)'};update()}
+  if(a==='dshow'){const d=drill.item;grade(false);showDrill();drill.state='shown';arrow={uci:d.best};update()}
 });
 
 /* ---------- import / export ---------- */
@@ -695,7 +802,8 @@ onBtn('ccList',b=>{
 
 /* ---------- start ---------- */
 if(S.mode==='drill')S.mode='play';
-rebuild(S.startFen||START,S.sans||[]);
+const at=S.view;rebuild(S.startFen||START,S.sans||[]);
+if(S.mode==='analyze'&&at>=0)view=Math.min(at,n());
 if(!THEMES[S.theme])S.theme='slate';applyLook();renderCC();update();renderEngine();useLite();
 if(store.get('sf-full-starting',0)){store.set('sf-full-starting',0);S.full=false;save()}
 if(autoFull())loadFull();

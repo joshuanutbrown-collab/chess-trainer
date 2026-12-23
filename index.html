@@ -42,8 +42,9 @@
 <button id="nNext" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M8 5l9 7-9 7z"/></svg></button>
 <button id="nLast" aria-label="Last move"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
 <span class="gap"></span>
-<button id="hintBtn">Hint</button><button id="backBtn">Undo</button><button id="flipBtn">Flip</button>
+<button id="hintBtn">Hint</button><button id="backBtn">Undo</button><button id="flipBtn">Flip</button><button id="saveBtn" class="save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span>Save</span></button>
 </div>
+<div class="noterow" id="noteRow" hidden><input id="note" class="f" maxlength="300" placeholder="Add a note to this position" aria-label="Note for this saved position"></div>
 </section>
 <aside>
 <div class="card" id="setup">
@@ -58,6 +59,7 @@
 <form class="row" id="ccForm"><input id="ccUser" class="f" placeholder="chess.com username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="chess.com username"><button class="pri">Load games</button></form>
 <div class="note" id="ccMsg">Loads your recent finished games. Pick one to review it.</div>
 <div class="games" id="ccList"></div>
+<div id="savedBox" hidden><div class="lab">Saved positions <span id="savedN"></span></div><div class="note" id="savedMsg" role="status" hidden></div><div class="saved" id="savedList"></div></div>
 <details><summary>Import or export PGN / FEN</summary>
 <textarea id="io" spellcheck="false" aria-label="PGN or FEN" placeholder="Paste a PGN or FEN"></textarea>
 <div class="row"><button id="loadBtn">Load</button><button id="copyPgn">Copy PGN</button><button id="copyFen">Copy FEN</button></div>
@@ -75,7 +77,7 @@
 <div id="stats"></div>
 </div>
 </div>
-<div class="card coach" id="coach" aria-live="polite"><h2><span class="mark" id="cmark"></span><span id="ctag"></span></h2><p id="cmsg"></p><div class="row" id="cbtns"></div></div>
+<div class="card coach" id="coach" aria-live="polite"><h2><span class="mark" id="cmark"></span><span id="ctag"></span></h2><p id="cmsg"></p><div class="top" id="top" hidden></div><div class="row" id="cbtns"></div></div>
 <div class="card" id="gameCard">
 <div class="open" id="opening"></div>
 <div class="graph" id="graph" hidden><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="gArea"/><line x1="0" x2="100" y1="50" y2="50"/></svg><div id="gDots"></div><u id="gCur"></u><div class="tip" id="gTip" hidden></div></div>
@@ -85,7 +87,7 @@
 <div class="card" id="sumCard" hidden><h2 id="sumTitle">Game review</h2><div class="sum" id="sum"></div><table class="counts" id="counts"></table></div>
 </aside>
 </main>
-<footer>Engine: Stockfish 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), running entirely in your browser. Rules: <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Openings: <a href="https://github.com/lichess-org/chess-openings">lichess chess-openings</a>. Pieces: Colin M.L. Burnett, Maxime Chupin. Keys: ← → step through moves, F flip, H hint.</footer>
+<footer>Engine: Stockfish 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), running entirely in your browser. Rules: <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Openings: <a href="https://github.com/lichess-org/chess-openings">lichess chess-openings</a>. Pieces: Colin M.L. Burnett, Maxime Chupin. Keys: ← → step through moves, F flip, H hint, S save position in Review.</footer>
 <script src="chess.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
