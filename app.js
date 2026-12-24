@@ -534,10 +534,15 @@ function renderWho(){
   for(const ch of fens[view].split(' ')[0])if(/[a-z]/i.test(ch)){const t=ch.toLowerCase(),c=ch===t?'b':'w';cnt[c][t]=(cnt[c][t]||0)+1}
   const total=c=>Object.entries(cnt[c]).reduce((a,[t,k])=>a+VAL[t]*k,0);
   const me=S.name||'You',name=c=>S.mode==='play'?(c===S.color?me:`Stockfish (${LEVELS[S.level-1].n})`):S.me&&S.mode==='analyze'?(c===S.me?me:S.vs||'Opponent'):c==='w'?'White':'Black';
+  // Review: accuracy so far, next to the name, so it is visible without scrolling on a phone
+  const accOf=c=>{
+    if(S.mode!=='analyze'||!moves.slice(0,view).some(m=>m.color===c))return'';
+    const at=accRun[view];return `<span class="whoacc"><b>${at?pct(at[c]):'…'}</b> accuracy</span>`;
+  };
   const row=c=>{
     const o=c==='w'?'b':'w',adv=total(c)-total(o);
     const caps=['p','n','b','r','q'].map(t=>piece(o,t,'').repeat(Math.max(0,(cnt[c][t]||0)-(cnt[o][t]||0)))).join('');
-    return `<i class="chip ${c}"></i><span>${esc(name(c))}</span><span class="cap">${caps}${adv>0?`<b>+${adv}</b>`:''}</span>`;
+    return `<i class="chip ${c}"></i><span>${esc(name(c))}</span><span class="cap">${caps}${adv>0?`<b>+${adv}</b>`:''}</span>${accOf(c)}`;
   };
   $('whoBot').innerHTML=row(S.orient);$('whoTop').innerHTML=row(S.orient==='w'?'b':'w');
 }
@@ -669,16 +674,19 @@ function renderSummary(){
 let accRun=[]; // index = half-moves played: {w,b} averages so far, move = accuracy of that move
 const moveNo=i=>{const f=fens[i].split(' ');return f[5]+(f[1]==='w'?'. ':'… ')+moves[i].san};
 const pct=v=>v==null?'–':Math.round(v)+'%';
-function renderAccuracy(){
-  const ok=S.mode==='analyze'&&!branch&&n()>=2;$('accCard').hidden=!ok;if(!ok)return;
+function runAccuracy(){
   const N=n(),sum={w:0,b:0},k={w:0,b:0};accRun=[{w:null,b:null}];
   for(let i=0;i<N;i++){ // stops at the first move that has no rating yet, so an average never skips one
     const q=classify(i);if(!q)break;
     const s=moves[i].color;sum[s]+=q.acc;k[s]++;
     accRun.push({w:k.w?sum.w/k.w:null,b:k.b?sum.b/k.b:null,move:q.acc,cls:q.cls});
   }
+}
+function renderAccuracy(){
+  const ok=S.mode==='analyze'&&n()>=2;$('accCard').hidden=!ok;if(!ok)return;
+  const N=n();
   const done=accRun.length-1,at=accRun[view],who=s=>(s==='w'?'White':'Black')+(S.me===s?` (${S.name||'You'})`:'');
-  $('accTitle').textContent=(view?`Overall accuracy after ${moveNo(view-1)}`:'Overall accuracy')+(done<N?' (still analysing)':'');
+  $('accTitle').textContent=(view?`Overall accuracy after ${moveNo(view-1)}`:'Overall accuracy')+(branch?', side line':'')+(done<N?' (still analysing)':'');
   $('accNow').innerHTML=['w','b'].map(s=>`<div><i class="chip ${s}"></i><strong>${pct(at&&at[s])}</strong><span>${esc(who(s))}</span></div>`).join('');
   const vals=accRun.flatMap(p=>[p.w,p.b]).filter(v=>v!=null),lo=vals.length?Math.min(80,Math.max(0,Math.floor((Math.min(...vals)-2)/20)*20)):0;
   const X=i=>i/N*100,Y=v=>4+(100-v)/(100-lo)*92; // small margin so lines at 100% stay visible
@@ -726,7 +734,7 @@ function renderControls(){
   $('hintBtn').disabled=drill?drill.state!=='ask':!canHint();
   for(const c of $('toggles').querySelectorAll('input'))c.checked=!!S[c.dataset.k];
 }
-function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderAccuracy();renderControls();renderSaved()}
+function update(){runAccuracy();renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderAccuracy();renderControls();renderSaved()}
 
 /* ---------- events ---------- */
 $('lvlSeg').innerHTML=LEVELS.map((l,i)=>`<button title="${l.n}" aria-label="Level ${i+1}, ${l.n}">${i+1}</button>`).join('');
