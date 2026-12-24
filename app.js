@@ -116,6 +116,8 @@ function explain(i,c){
 
 /* ---------- engines ---------- */
 const LITE='engine/stockfish-19-lite-single.js',FULL='engine/stockfish-19.js',FULL_WASM='engine/stockfish-19.wasm',FULL_SIZE=99076105;
+// Phones: reserve far less than the engine's usual 2 GB. It needs about 320 MB. Second try is the smallest that works.
+const PHONE=[{max:8192,threads:3,hash:32},{max:6144,threads:1,hash:16}]; // max in 64 KB pages
 let opp=null,ana=null,rank=0,threads=1;
 let full={st:'off',pct:0,msg:''};
 function useLite(){
@@ -141,19 +143,37 @@ async function loadFull(){
       sessionStorage.setItem('iso','1');location.reload();return;
     }
     sessionStorage.removeItem('iso');
+    const have=async()=>{try{return !!await (await caches.open('chess-trainer-engine-19')).match(FULL_WASM)}catch(e){return false}};
+    if(!await have()){ // already downloaded: don't read all 95 MB an extra time
     const r=await fetch(FULL_WASM);if(!r.ok)throw new Error('download');
     const rd=r.body.getReader();let got=0;
     for(;;){const{done,value}=await rd.read();if(done)break;got+=value.length;const p=Math.floor(got/FULL_SIZE*100);if(p!==full.pct){full.pct=p;renderEngine()}}
+    for(let i=0;i<20&&!await have();i++)await new Promise(r=>setTimeout(r,250)); // let it finish saving
+    }
     full.st='start';renderEngine();
-    store.set('sf-full-starting',1); // if the tab dies here (low memory), don't retry by ourselves next time
-    const phone=matchMedia('(pointer:coarse)').matches;
-    threads=Math.max(1,Math.min((navigator.hardwareConcurrency||2)-1,phone?3:8));
-    const e=new Engine(FULL,{Threads:threads,Hash:phone?32:128});
-    try{await Promise.race([e.boot,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),60000))])}catch(x){e.quit();throw x}
-    const old=ana;ana=e;rank=2;full.st='on';analysing=null;old.cancelAll();
-    setTimeout(()=>old.quit(),1000);
+    const phone=matchMedia('(pointer:coarse)').matches,cores=Math.max(1,(navigator.hardwareConcurrency||2)-1);
+    const tries=phone?PHONE.slice(store.get('sf-full-try',0)):[{threads:8,hash:128}];
+    if(phone)ana.quit(); // make room; analysis pauses for the few seconds this takes
+    let e=null,err=null;
+    for(const t of tries){
+      // if the tab dies here (low memory), the next visit starts with the smaller setup, then gives up
+      store.set('sf-full-starting',phone?PHONE.indexOf(t)+1:9);
+      threads=Math.min(cores,t.threads);
+      e=new Engine(phone?`engine/phone.js?max=${t.max}#${encodeURIComponent(new URL(FULL_WASM,location.href).href)}`:FULL,{Threads:threads,Hash:t.hash});
+      try{await Promise.race([e.boot,new Promise((_,r)=>setTimeout(()=>r(new Error('Timed out')),60000))]);err=null;break}
+      catch(x){e.quit();e=null;err=x;await new Promise(r=>setTimeout(r,1500))} // Safari frees the memory a moment later
+    }
+    if(!e){
+      if(phone){const q=ana.q;ana=new Engine(LITE);ana.q=q;ana.boot.then(()=>pump()).catch(()=>{})}
+      throw err;
+    }
+    const old=ana;ana=e;rank=2;full.st='on';analysing=null;
+    if(phone){e.q.push(...old.q.splice(0));e.next()}
+    else{old.cancelAll();setTimeout(()=>old.quit(),1000)}
     pump();maybeEngine();
-  }catch(e){fail(navigator.onLine?'The full engine could not start.':'You’re offline, so the full engine can’t download.')}
+  }catch(e){fail(e.message==='download'||e instanceof TypeError?(navigator.onLine?'The full engine could not download.':'You’re offline, so the full engine can’t download.')
+    :/memory|allocat/i.test(e.message)?'Not enough free memory for the full engine. Close other tabs and apps, then try again. Using Stockfish 19 lite.'
+    :`The full engine could not start (${e.message}). Using Stockfish 19 lite.`)}
   finally{store.set('sf-full-starting',0);renderEngine()}
 }
 function renderEngine(){
@@ -161,9 +181,12 @@ function renderEngine(){
   if(full.st==='dl')el.innerHTML=`<progress max="100" value="${full.pct}" aria-label="Download progress"></progress>Downloading full Stockfish 19, ${full.pct}%`;
   else if(full.st==='start')el.textContent='Starting full Stockfish 19…';
   else if(full.st==='on')el.textContent=`Stockfish 19, full strength, ${threads} thread${threads>1?'s':''}`;
-  else el.innerHTML=`${esc(full.msg||(rank?'Stockfish 19 lite':'Loading Stockfish 19…'))}${rank?' <button id="fullBtn">Get full engine (95 MB)</button>':''}`;
+  else el.innerHTML=`${esc(full.msg||(rank?'Stockfish 19 lite':'Loading Stockfish 19…'))}${rank?' <button id="fullBtn">'+(full.st==='err'?'Try again':'Get full engine (95 MB)')+'</button>':''}`;
 }
-$('eng').addEventListener('click',e=>{if(e.target.id==='fullBtn')loadFull()});
+$('eng').addEventListener('click',e=>{if(e.target.id==='fullBtn'){store.set('sf-full-try',0);loadFull()}});
+// Safari can hold on to a running engine's memory after a reload, so stop the engines when leaving.
+addEventListener('pagehide',()=>{for(const e of[opp,ana])if(e)e.quit()});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 /* ---------- analysis queue ---------- */
 let analysing=null;
@@ -875,6 +898,11 @@ if(S.mode==='drill')S.mode='play';
 const at=S.view;rebuild(S.startFen||START,S.sans||[]);
 if(S.mode==='analyze'&&at>=0)view=Math.min(at,n());
 if(!THEMES[S.theme])S.theme='slate';applyLook();renderCC();update();renderEngine();useLite();
-if(store.get('sf-full-starting',0)){store.set('sf-full-starting',0);S.full=false;save()}
+const died=store.get('sf-full-starting',0);
+if(died){
+  store.set('sf-full-starting',0);
+  if(died<PHONE.length)store.set('sf-full-try',died);
+  else{S.full=false;save();full={st:'err',msg:'Not enough free memory for the full engine. Close other tabs and apps, then try again. Using Stockfish 19 lite.'};renderEngine()}
+}
 if(autoFull())loadFull();
 })();

@@ -2,7 +2,7 @@
 // Engine, font, icons, openings: cache first. The 95 MB engine has its own cache so app updates never re-download it.
 // Every same-origin response gets COOP/COEP headers: static hosts can't send them, and multithreaded Stockfish needs them.
 // Bump APP (and the version in the index.html footer) with every release: that makes phones replace their saved copy.
-const APP='chess-trainer-v4',ENGINE='chess-trainer-engine-19';
+const APP='chess-trainer-v5',ENGINE='chess-trainer-engine-19';
 const LITE=['engine/stockfish-19-lite-single.js','engine/stockfish-19-lite-single.wasm'];
 const SHELL=['./','index.html','app.css','app.js','engine.js','chess.js','pieces.svg','openings.json','archivo.woff2','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
 const isolate=r=>{

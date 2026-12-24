@@ -3,6 +3,7 @@ class Engine{
   constructor(url,opts={}){
     this.q=[];this.cur=null;this.ready=false;this.opts=opts;
     this.boot=new Promise((res,rej)=>{
+      this.fail=rej;
       try{this.w=new Worker(url)}catch(e){rej(e);return}
       this.w.onerror=e=>rej(new Error(e.message||'engine failed to load'));
       this.w.onmessage=e=>String(e.data).split('\n').forEach(l=>this.line(l,res));
@@ -10,7 +11,11 @@ class Engine{
     });
   }
   send(c){this.w.postMessage(c)}
-  quit(){if(this.w)this.w.terminate()}
+  quit(){
+    if(this.w)this.w.terminate();
+    this.ready=false;const j=this.cur;this.cur=null;
+    if(j)j.res(null);this.q.splice(0).forEach(x=>x.res(null));
+  }
   // resolves to {lines:[{cp|mate,depth,pv}], best, stopped} or null when cancelled. Scores are from the side to move.
   run(fen,{depth,movetime,multipv=1,options={},first=false,onInfo,tag}={}){
     return new Promise(res=>{
@@ -38,6 +43,7 @@ class Engine{
     if(j.onInfo&&!j.dead)j.onInfo(j.lines);
   }
   line(l,booted){
+    if(!this.ready&&/^Failed to allocate/.test(l)){this.fail(new Error('Out of memory'));return} // it hangs after this
     if(l==='uciok'){for(const[k,v]of Object.entries(this.opts))this.send(`setoption name ${k} value ${v}`);this.send('isready');return}
     if(l==='readyok'){this.ready=true;booted(this);this.next();return}
     const j=this.cur;if(!j)return;
