@@ -1,7 +1,8 @@
 // App files: network first (so updates arrive), cache when offline or slow.
 // Engine, font, icons, openings: cache first. The 95 MB engine has its own cache so app updates never re-download it.
 // Every same-origin response gets COOP/COEP headers: static hosts can't send them, and multithreaded Stockfish needs them.
-const APP='chess-trainer-v3',ENGINE='chess-trainer-engine-19';
+// Bump APP (and the version in the index.html footer) with every release: that makes phones replace their saved copy.
+const APP='chess-trainer-v4',ENGINE='chess-trainer-engine-19';
 const LITE=['engine/stockfish-19-lite-single.js','engine/stockfish-19-lite-single.wasm'];
 const SHELL=['./','index.html','app.css','app.js','engine.js','chess.js','pieces.svg','openings.json','archivo.woff2','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
 const isolate=r=>{
@@ -17,8 +18,11 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
   await self.skipWaiting();
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
-  for(const k of await caches.keys())if(k.startsWith('chess-trainer')&&k!==APP&&k!==ENGINE)await caches.delete(k);
+  let updated=false;
+  for(const k of await caches.keys())if(k.startsWith('chess-trainer')&&k!==APP&&k!==ENGINE){await caches.delete(k);updated=true}
   await self.clients.claim();
+  // Pages opened from the previous version reload once. Not awaited: the reload itself waits for activation.
+  if(updated)self.clients.matchAll({type:'window'}).then(l=>l.forEach(c=>c.navigate(c.url).catch(()=>{})));
 })()));
 self.addEventListener('fetch',e=>{
   const req=e.request,url=new URL(req.url);

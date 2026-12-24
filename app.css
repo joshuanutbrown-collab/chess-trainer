@@ -166,4 +166,7 @@ main{grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 12px 20px}.left{po
 .hintrow i{font-style:normal;font-size:12px;font-weight:700;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff}
 #hintBtn[aria-pressed=true]{background:var(--acc);color:var(--onacc)}
 @media(max-width:520px){.accnow{gap:24px}.accplot{grid-template-rows:170px 24px}.acctable .counts{font-size:13px}.acctable td,.acctable th{padding:3px 2px}.acctable button{padding:0 4px}#accTip{white-space:normal;width:190px;text-align:center}}
-.whoacc{margin-left:auto;flex:none;font-weight:400;font-size:13px;color:var(--mute)}.whoacc b{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.live{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.live[hidden]{display:none}
+.live div{display:flex;align-items:center;gap:8px;min-width:0;background:var(--panel);border-radius:8px;padding:7px 10px}.live .chip{flex:none}
+.live strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.live .wait{opacity:.5}
+.live span{font-size:12px;line-height:1.35;color:var(--mute);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.live b{color:var(--ink)}

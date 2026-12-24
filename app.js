@@ -15,7 +15,10 @@ const BAD=['inacc','mist','blun'],DAY=864e5;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(reg=>{
+  // a home-screen app is resumed, not reloaded, so look for updates whenever it comes back
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})});
+}).catch(()=>{});
 let book={};
 const [sprite]=await Promise.all([fetch('pieces.svg').then(r=>r.text()),fetch('openings.json').then(r=>r.json()).then(b=>book=b).catch(()=>{})]);
 $('sprite').innerHTML=sprite;
@@ -175,6 +178,7 @@ function pump(){
   const need=k=>k>=0&&k<fens.length&&(!evAt(k)||evAt(k).eng<rank);
   if(analysing){if(analysing.deep&&analysing.key!==fenKey(fens[view]))ana.stop();return}
   let i=[view,view-1].find(need),deep=false;
+  if(i==null&&S.mode==='play')i=[...fens.keys()].find(need); // fast play: rate skipped moves before looking deeper
   if(i==null&&!thinking&&evAt(view)&&!evAt(view).deep){i=view;deep=evAt(view).eng<=rank}
   if(i===view&&!deep&&!need(view))i=null; // analysed by the stronger engine already
   if(i==null)i=[...fens.keys()].find(need);
@@ -534,15 +538,10 @@ function renderWho(){
   for(const ch of fens[view].split(' ')[0])if(/[a-z]/i.test(ch)){const t=ch.toLowerCase(),c=ch===t?'b':'w';cnt[c][t]=(cnt[c][t]||0)+1}
   const total=c=>Object.entries(cnt[c]).reduce((a,[t,k])=>a+VAL[t]*k,0);
   const me=S.name||'You',name=c=>S.mode==='play'?(c===S.color?me:`Stockfish (${LEVELS[S.level-1].n})`):S.me&&S.mode==='analyze'?(c===S.me?me:S.vs||'Opponent'):c==='w'?'White':'Black';
-  // Review: accuracy so far, next to the name, so it is visible without scrolling on a phone
-  const accOf=c=>{
-    if(S.mode!=='analyze'||!moves.slice(0,view).some(m=>m.color===c))return'';
-    const at=accRun[view];return `<span class="whoacc"><b>${at?pct(at[c]):'…'}</b> accuracy</span>`;
-  };
   const row=c=>{
     const o=c==='w'?'b':'w',adv=total(c)-total(o);
     const caps=['p','n','b','r','q'].map(t=>piece(o,t,'').repeat(Math.max(0,(cnt[c][t]||0)-(cnt[o][t]||0)))).join('');
-    return `<i class="chip ${c}"></i><span>${esc(name(c))}</span><span class="cap">${caps}${adv>0?`<b>+${adv}</b>`:''}</span>${accOf(c)}`;
+    return `<i class="chip ${c}"></i><span>${esc(name(c))}</span><span class="cap">${caps}${adv>0?`<b>+${adv}</b>`:''}</span>`;
   };
   $('whoBot').innerHTML=row(S.orient);$('whoTop').innerHTML=row(S.orient==='w'?'b':'w');
 }
@@ -682,8 +681,18 @@ function runAccuracy(){
     accRun.push({w:k.w?sum.w/k.w:null,b:k.b?sum.b/k.b:null,move:q.acc,cls:q.cls});
   }
 }
+// Always under the board in Play and Review. While a move is being checked the last known average stays, dimmed.
+function renderLive(){
+  const el=$('live');el.hidden=S.mode==='drill';if(el.hidden)return;
+  const wait=view>=accRun.length,at=accRun[Math.min(view,accRun.length-1)];
+  el.innerHTML=['w','b'].map(s=>{
+    let i=view-1;while(i>=0&&moves[i].color!==s)i--;
+    const c=i>=0?classify(i):null;
+    return `<div><i class="chip ${s}"></i><strong${wait?' class="wait"':''}>${pct(at[s])}</strong><span>${s==='w'?'White':'Black'} accuracy<br>${i<0?'No move yet':`${esc(moves[i].san)}: ${c?`<b>${pct(c.acc)}</b>`:'checking…'}`}</span></div>`;
+  }).join('');
+}
 function renderAccuracy(){
-  const ok=S.mode==='analyze'&&n()>=2;$('accCard').hidden=!ok;if(!ok)return;
+  const ok=S.mode!=='drill'&&n()>=1;$('accCard').hidden=!ok;if(!ok)return;
   const N=n();
   const done=accRun.length-1,at=accRun[view],who=s=>(s==='w'?'White':'Black')+(S.me===s?` (${S.name||'You'})`:'');
   $('accTitle').textContent=(view?`Overall accuracy after ${moveNo(view-1)}`:'Overall accuracy')+(branch?', side line':'')+(done<N?' (still analysing)':'');
@@ -734,7 +743,7 @@ function renderControls(){
   $('hintBtn').disabled=drill?drill.state!=='ask':!canHint();
   for(const c of $('toggles').querySelectorAll('input'))c.checked=!!S[c.dataset.k];
 }
-function update(){runAccuracy();renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderAccuracy();renderControls();renderSaved()}
+function update(){runAccuracy();renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderAccuracy();renderLive();renderControls();renderSaved()}
 
 /* ---------- events ---------- */
 $('lvlSeg').innerHTML=LEVELS.map((l,i)=>`<button title="${l.n}" aria-label="Level ${i+1}, ${l.n}">${i+1}</button>`).join('');
