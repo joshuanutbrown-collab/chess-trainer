@@ -170,3 +170,4 @@ main{grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 12px 20px}.left{po
 .live div{display:flex;align-items:center;gap:8px;min-width:0;background:var(--panel);border-radius:8px;padding:7px 10px}.live .chip{flex:none}
 .live strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.live .wait{opacity:.5}
 .live span{font-size:12px;line-height:1.35;color:var(--mute);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.live b{color:var(--ink)}
+@media(max-width:520px){.live div{gap:6px;padding:7px 8px}.live strong{font-size:21px}}
