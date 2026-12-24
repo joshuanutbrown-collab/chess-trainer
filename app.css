@@ -23,7 +23,7 @@ h1{font-size:clamp(20px,2.4vw,28px);line-height:1.1;margin:0;font-weight:800}
 .eng button{min-height:32px;font-size:13px;padding:0 10px}
 .eng progress{width:90px;accent-color:var(--acc)}
 main{max-width:1240px;margin:0 auto;padding:8px 16px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:24px;align-items:start}
-.left{position:sticky;top:8px}
+.leftcol{align-self:stretch}.left{position:sticky;top:8px}
 .stage{display:flex;gap:10px;justify-content:center}
 .bcol{width:min(100%,calc(100vh - 262px));min-width:260px}
 .evbar{width:20px;flex:none;margin:32px 0;border-radius:5px;overflow:hidden;background:var(--evb);position:relative;display:flex;flex-direction:column-reverse;box-shadow:0 0 0 1px var(--line)}
@@ -100,6 +100,21 @@ button:disabled{opacity:.4;cursor:default}
 .counts th{font-weight:600;color:var(--mute);text-align:right;padding:4px}.counts th:first-child{text-align:left}
 .counts td{padding:4px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.counts td:first-child{text-align:left}
 .counts i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+.acc{grid-column:1/-1}
+.acchead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 32px;margin-bottom:14px}.acchead h2{margin:0;font-size:18px}
+.accnow{display:flex;gap:32px}.accnow div{display:grid;grid-template-columns:auto auto;align-items:center;gap:0 9px}.accnow .chip{width:16px;height:16px;border-radius:4px}
+.accnow strong{font-size:34px;line-height:1.05;font-variant-numeric:tabular-nums}.accnow span{grid-column:2;font-size:14px;color:var(--mute)}
+.accplot{display:grid;grid-template-columns:42px minmax(0,1fr);grid-template-rows:200px 24px}
+.accy,.accx{position:relative;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.accy span{position:absolute;right:8px;transform:translateY(-50%)}.accx{grid-column:2}.accx span{position:absolute;top:5px;transform:translateX(-50%)}.accx em{position:absolute;right:100%;margin-right:8px;top:5px;font-style:normal}
+.plate{position:relative;background:var(--dk);border-radius:8px;cursor:pointer;touch-action:pan-y}
+.plate svg{position:absolute;inset:0;width:100%;height:100%}.plate line{stroke:#fff;stroke-opacity:.22;stroke-width:1;vector-effect:non-scaling-stroke}
+.plate path{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.plate .w{stroke:#fff}.plate .b{stroke:#14181c}
+.plate s{position:absolute;top:0;bottom:0;right:0;background:var(--dk);opacity:.55;border-radius:0 8px 8px 0}
+.plate u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;opacity:.6}
+#accDots i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;box-shadow:0 0 0 2px var(--dk),0 0 0 3px rgb(255 255 255/.5)}#accDots .w{background:#fff}#accDots .b{background:#14181c}
+.acctable{max-height:320px;overflow:auto}.acctable th:nth-child(5),.acctable th:nth-child(2){text-align:left}.acctable td:nth-child(2),.acctable td:nth-child(5){text-align:left}
+.acctable button{min-height:32px;padding:0 8px;background:none}.acctable button.cur{background:var(--acc);color:var(--onacc)}
 .toggles{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px;margin-top:10px}
 .toggles label{display:flex;align-items:center;gap:7px;min-height:36px;cursor:pointer}.toggles input{width:18px;height:18px;accent-color:var(--acc)}
 textarea{width:100%;min-height:90px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px;margin:6px 0}
@@ -150,3 +165,4 @@ main{grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 12px 20px}.left{po
 .hintrow span{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .hintrow i{font-style:normal;font-size:12px;font-weight:700;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff}
 #hintBtn[aria-pressed=true]{background:var(--acc);color:var(--onacc)}
+@media(max-width:520px){.accnow{gap:24px}.accplot{grid-template-rows:170px 24px}.acctable .counts{font-size:13px}.acctable td,.acctable th{padding:3px 2px}.acctable button{padding:0 4px}#accTip{white-space:normal;width:190px;text-align:center}}

@@ -198,13 +198,14 @@ function pump(){
 const EVAL_CAP=1500;
 const slim=e=>({l:e.lines.map(x=>({cp:x.cp,mate:x.mate,pv:x.pv.slice(0,10)})),b:e.best,d:e.depth,g:e.eng,p:e.deep?1:0});
 const unslim=e=>({lines:e.l,best:e.b,depth:e.d,eng:e.g,deep:!!e.p});
-let kept=new Map(store.get('sf-evals',[])),keepT=0;
+try{localStorage.removeItem('sf-evals')}catch(e){} // earlier format could hold incomplete move sets
+let kept=new Map(store.get('sf-evals-2',[])),keepT=0;
 for(const[k,e]of kept)evals.set(k,unslim(e));
 function flushEvals(){
   clearTimeout(keepT);keepT=0;if(S.mode==='drill')return;
   for(const f of fens){const k=fenKey(f),e=evals.get(k);if(e&&!e.done&&e.lines[0]){kept.delete(k);kept.set(k,slim(e))}} // newest last
   if(kept.size>EVAL_CAP)kept=new Map([...kept].slice(-EVAL_CAP));
-  store.set('sf-evals',[...kept]);
+  store.set('sf-evals-2',[...kept]);
   // positions saved before their analysis finished
   const got=p=>{const e=evals.get(fenKey(p.fen));return !p.e&&e&&!e.done&&e.lines[0]?slim(e):null};
   if(saved.some(got)&&putSaved(saved.map(p=>{const e=got(p);return e?{...p,e}:p})))renderSaved();
@@ -664,6 +665,50 @@ function renderSummary(){
   $('sum').innerHTML=sides.map(s=>`<div><strong>${avg(st[s].acc)}</strong>${nm(s)}</div>`).join('');
   $('counts').innerHTML=`<tr><th>Moves</th>${sides.map(s=>`<th>${nm(s)}</th>`).join('')}</tr>`+Object.entries(CLS).map(([k,[t,col]])=>`<tr><td><i style="background:${col}"></i>${t}</td>${sides.map(s=>`<td>${st[s].c[k]||0}</td>`).join('')}</tr>`).join('');
 }
+/* ---------- running accuracy, both sides (Review) ---------- */
+let accRun=[]; // index = half-moves played: {w,b} averages so far, move = accuracy of that move
+const moveNo=i=>{const f=fens[i].split(' ');return f[5]+(f[1]==='w'?'. ':'… ')+moves[i].san};
+const pct=v=>v==null?'–':Math.round(v)+'%';
+function renderAccuracy(){
+  const ok=S.mode==='analyze'&&!branch&&n()>=2;$('accCard').hidden=!ok;if(!ok)return;
+  const N=n(),sum={w:0,b:0},k={w:0,b:0};accRun=[{w:null,b:null}];
+  for(let i=0;i<N;i++){ // stops at the first move that has no rating yet, so an average never skips one
+    const q=classify(i);if(!q)break;
+    const s=moves[i].color;sum[s]+=q.acc;k[s]++;
+    accRun.push({w:k.w?sum.w/k.w:null,b:k.b?sum.b/k.b:null,move:q.acc,cls:q.cls});
+  }
+  const done=accRun.length-1,at=accRun[view],who=s=>(s==='w'?'White':'Black')+(S.me===s?` (${S.name||'You'})`:'');
+  $('accTitle').textContent=(view?`Overall accuracy after ${moveNo(view-1)}`:'Overall accuracy')+(done<N?' (still analysing)':'');
+  $('accNow').innerHTML=['w','b'].map(s=>`<div><i class="chip ${s}"></i><strong>${pct(at&&at[s])}</strong><span>${esc(who(s))}</span></div>`).join('');
+  const vals=accRun.flatMap(p=>[p.w,p.b]).filter(v=>v!=null),lo=vals.length?Math.min(80,Math.max(0,Math.floor((Math.min(...vals)-2)/20)*20)):0;
+  const X=i=>i/N*100,Y=v=>4+(100-v)/(100-lo)*92; // small margin so lines at 100% stay visible
+  const ticks=[];for(let v=lo;v<=100;v+=lo===80?5:lo===60?10:20)ticks.push(v);
+  $('accY').innerHTML=ticks.map(v=>`<span style="top:${Y(v)}%">${v}%</span>`).join('');
+  $('accGrid').innerHTML=ticks.map(v=>`<line x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}"/>`).join('');
+  for(const s of['w','b']){
+    const p=accRun.map((q,i)=>q[s]!=null?[X(i),Y(q[s])]:null).filter(Boolean);
+    $(s==='w'?'accW':'accB').setAttribute('d',p.length?'M'+p.map(q=>q.map(v=>v.toFixed(2)).join(' ')).join('L'):'');
+  }
+  const near=at&&at.w!=null&&at.b!=null&&Math.abs(Y(at.w)-Y(at.b))<7; // side by side when they would cover each other
+  $('accDots').innerHTML=at?['b','w'].map(s=>at[s]==null?'':`<i class="${s}" style="left:${X(view)}%;top:${Y(at[s])}%${near?`;transform:translateX(${s==='w'?-8:8}px)`:''}"></i>`).join(''):'';
+  $('accCur').style.left=X(view)+'%';$('accLater').style.left=X(view)+'%';
+  const first=+fens[0].split(' ')[5],last=+fens[N-1].split(' ')[5],step=[1,2,5,10,20,50].find(q=>(last-first+1)/q<=10)||100;
+  let x='';for(let i=0;i<N;i++){const f=fens[i].split(' ');if(f[1]==='w'&&(+f[5]===1||+f[5]%step===0))x+=`<span style="left:${X(i+1)}%">${f[5]}</span>`}
+  $('accX').innerHTML=x+'<em>Move</em>';
+  const rows=[];
+  for(let i=0;i<N;i++){const f=fens[i].split(' ');let q=rows[rows.length-1];if(!q||q.no!==f[5])rows.push(q={no:f[5]});q[moves[i].color]=i}
+  const cell=i=>i==null?'<td></td><td></td><td></td>':`<td><button data-i="${i+1}" class="${view===i+1?'cur':''}">${moves[i].san}</button></td><td>${pct(accRun[i+1]&&accRun[i+1].move)}</td><td>${pct(accRun[i+1]&&accRun[i+1][moves[i].color])}</td>`;
+  $('accTable').innerHTML=`<tr><th></th><th>White</th><th>Move</th><th>Overall</th><th>Black</th><th>Move</th><th>Overall</th></tr>`+rows.map(q=>`<tr><td>${q.no}.</td>${cell(q.w)}${cell(q.b)}</tr>`).join('');
+}
+const accPly=e=>{const r=$('accPlot').getBoundingClientRect();return Math.max(0,Math.min(n(),Math.round((e.clientX-r.left)/r.width*n())))};
+$('accPlot').addEventListener('click',e=>go(accPly(e)));
+$('accPlot').addEventListener('pointermove',e=>{
+  const i=accPly(e),p=accRun[i],t=$('accTip');t.hidden=!i||!p;if(t.hidden)return;
+  t.textContent=`${moveNo(i-1)} ${pct(p.move)}. Overall: White ${pct(p.w)}, Black ${pct(p.b)}`;
+  const half=t.offsetWidth/2,w=$('accPlot').clientWidth;t.style.left=Math.max(half,Math.min(w-half,i/n()*w))+'px';
+});
+$('accPlot').addEventListener('pointerleave',()=>{$('accTip').hidden=true});
+
 function renderControls(){
   const press=(id,f)=>[...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',f(b,i)));
   press('tabs',b=>b.dataset.m===(youTab?'you':S.mode));press('lvlSeg',(b,i)=>i+1===S.level);press('colSeg',b=>b.dataset.c===S.pick);
@@ -681,7 +726,7 @@ function renderControls(){
   $('hintBtn').disabled=drill?drill.state!=='ask':!canHint();
   for(const c of $('toggles').querySelectorAll('input'))c.checked=!!S[c.dataset.k];
 }
-function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderControls();renderSaved()}
+function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderAccuracy();renderControls();renderSaved()}
 
 /* ---------- events ---------- */
 $('lvlSeg').innerHTML=LEVELS.map((l,i)=>`<button title="${l.n}" aria-label="Level ${i+1}, ${l.n}">${i+1}</button>`).join('');
@@ -689,7 +734,7 @@ const onBtn=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest(
 onBtn('lvlSeg',b=>{S.level=[...b.parentNode.children].indexOf(b)+1;save();update()});
 onBtn('colSeg',b=>{S.pick=b.dataset.c;save();renderControls()});
 onBtn('tabs',b=>{const m=b.dataset.m;youTab=m==='you';if(!youTab&&m!==S.mode)setMode(m);else renderControls()});
-onBtn('moves',b=>go(+b.dataset.i));
+onBtn('moves',b=>go(+b.dataset.i));onBtn('accTable',b=>go(+b.dataset.i));
 onBtn('lines',b=>{if(S.mode==='analyze')applyMove(mv(b.dataset.u));else{arrow={uci:b.dataset.u,k:top3(evAt(view)).findIndex(l=>l.pv[0]===b.dataset.u)};drawArrows()}});
 onBtn('top',b=>openTop(b.dataset.u));
 $('toggles').addEventListener('change',e=>{S[e.target.dataset.k]=e.target.checked;save();update()});

@@ -23,7 +23,7 @@
 <div class="eng" id="eng" role="status"></div>
 </header>
 <main>
-<section class="left">
+<section class="leftcol"><div class="left">
 <div class="stage">
 <div class="evbar" id="evbar" title="Evaluation"><i id="evfill"></i><b id="evtxt">0.0</b></div>
 <div class="bcol">
@@ -46,7 +46,7 @@
 </div>
 <div class="hintrow" id="hintRow" role="status" hidden></div>
 <div class="noterow" id="noteRow" hidden><input id="note" class="f" maxlength="300" placeholder="Add a note to this position" aria-label="Note for this saved position"></div>
-</section>
+</div></section>
 <aside>
 <div class="card" id="setup">
 <div class="tabs" id="tabs"><button data-m="play">Play</button><button data-m="analyze">Review</button><button data-m="drill">Practice<em id="dueN"></em></button><button data-m="you">You</button></div>
@@ -87,6 +87,13 @@
 </div>
 <div class="card" id="sumCard" hidden><h2 id="sumTitle">Game review</h2><div class="sum" id="sum"></div><table class="counts" id="counts"></table></div>
 </aside>
+<section class="card acc" id="accCard" hidden aria-label="Accuracy move by move">
+<div class="acchead"><h2 id="accTitle"></h2><div class="accnow" id="accNow"></div></div>
+<div class="accplot"><div class="accy" id="accY"></div>
+<div class="plate" id="accPlot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g id="accGrid"></g><path id="accB" class="b"/><path id="accW" class="w"/></svg><s id="accLater"></s><u id="accCur"></u><div id="accDots"></div><div class="tip" id="accTip" hidden></div></div>
+<div class="accx" id="accX"></div></div>
+<details><summary>Accuracy for every move</summary><div class="acctable"><table class="counts" id="accTable"></table></div></details>
+</section>
 </main>
 <footer>Engine: Stockfish 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), running entirely in your browser. Rules: <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Openings: <a href="https://github.com/lichess-org/chess-openings">lichess chess-openings</a>. Pieces: Colin M.L. Burnett, Maxime Chupin. Keys: ← → step through moves, F flip, H hint, S save position in Review.</footer>
 <script src="chess.js"></script>
