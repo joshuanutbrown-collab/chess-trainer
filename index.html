@@ -44,6 +44,7 @@
 <span class="gap"></span>
 <button id="hintBtn">Hint</button><button id="backBtn">Undo</button><button id="flipBtn">Flip</button><button id="saveBtn" class="save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span>Save</span></button>
 </div>
+<div class="hintrow" id="hintRow" role="status" hidden></div>
 <div class="noterow" id="noteRow" hidden><input id="note" class="f" maxlength="300" placeholder="Add a note to this position" aria-label="Note for this saved position"></div>
 </section>
 <aside>
@@ -73,7 +74,7 @@
 <div class="lab">Board</div><div class="swatches" id="themes"></div>
 <div class="two"><div><div class="lab">Pieces</div><div class="seg" id="setSeg"><button data-v="c">Classic</button><button data-v="m">Modern</button></div></div>
 <div><div class="lab">Appearance</div><div class="seg" id="modeSeg"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div></div>
-<div class="toggles" id="toggles"><label><input type="checkbox" data-k="showEval">Eval bar</label><label><input type="checkbox" data-k="lines">Engine lines during play</label><label><input type="checkbox" data-k="sound">Sound</label></div>
+<div class="toggles" id="toggles"><label><input type="checkbox" data-k="showEval">Eval bar</label><label><input type="checkbox" data-k="lines">Engine lines during play</label><label><input type="checkbox" data-k="autoHint">Always show hints</label><label><input type="checkbox" data-k="sound">Sound</label></div>
 <div id="stats"></div>
 </div>
 </div>

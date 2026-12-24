@@ -185,7 +185,7 @@ function pump(){
   const lim=deep?{depth:26,movetime:rank===2?5000:2500,multipv:3}:{depth:rank===2?18:14,movetime:rank===2?900:700,multipv:3};
   ana.run(fen,{...lim,options:ANA_OPT,onInfo:deep?ls=>{
     const old=evals.get(key);
-    if(analysing===job&&ls[0].depth>=(old.depth||0)&&ls.length>1){evals.set(key,toEval(fen,ls));if(fenKey(fens[view])===key)renderEval()}
+    if(analysing===job&&ls[0].depth>=(old.depth||0)&&ls.length>1&&new Set(ls.map(l=>l.pv[0])).size===ls.length){evals.set(key,toEval(fen,ls));if(fenKey(fens[view])===key){renderEval();drawArrows()}}
   }:null}).then(r=>{
     if(analysing===job)analysing=null;
     if(r&&r.lines.length&&was===rank&&!(r.stopped&&deep))evals.set(key,toEval(fen,r.lines,{deep}));
@@ -480,14 +480,23 @@ function slide(from,to){
   const a=sqXY(from),b=sqXY(to),k=100/.92;el.parentNode.style.zIndex=8;
   el.animate([{transform:`translate(${(a[0]-b[0])*k}%,${(a[1]-b[1])*k}%)`},{transform:'none'}],{duration:180,easing:'ease-out'}).onfinish=()=>{el.parentNode.style.zIndex=''};
 }
+const top3=e=>e?e.lines.filter((l,i,all)=>l.pv[0]&&all.findIndex(x=>x.pv[0]===l.pv[0])===i).slice(0,3):[];
+let hint={fen:'',on:false}; // the Hint button, for one position; otherwise the "Always show hints" setting decides
+const canHint=()=>!drill&&!resultAt(view)&&!(S.mode==='play'&&(thinking||view<n()||gameAt(view).turn()!==S.color));
+const hintOn=()=>canHint()&&(hint.fen===fens[view]?hint.on:!!S.autoHint);
+// Arrows run strongest to weakest: colour, number and thickness all say the same thing.
 function drawArrows(){
-  const list=arrow?[].concat(arrow):[];
-  $('arrows').innerHTML=list.map((r,k)=>{
+  const hints=hintOn()?top3(evAt(view)):[];
+  const list=(arrow?[].concat(arrow):hints.map(l=>({uci:l.pv[0]}))).map((r,k)=>({k,...r}));
+  $('arrows').innerHTML=list.map(r=>{
     const[a,b]=[sqXY(r.uci.slice(0,2)),sqXY(r.uci.slice(2,4))].map(p=>[p[0]*100+50,p[1]*100+50]);
-    const L=Math.hypot(b[0]-a[0],b[1]-a[1]),deg=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,w=9-k*2,q=.55;
-    return `<path transform="translate(${a}) rotate(${deg})" style="fill:var(--arrow)" opacity="${[.9,.7,.55][k]}" d="M18 ${-w}H${L-42}V${-w*3-1}L${L-4} 0L${L-42} ${w*3+1}V${w}H18z"/>`+
-      (list.length>1?`<g transform="translate(${a[0]+(b[0]-a[0])*q} ${a[1]+(b[1]-a[1])*q})"><circle r="17" style="fill:var(--arrow)" stroke="#fff" stroke-width="3"/><text y="7.5" text-anchor="middle" fill="#fff" font-size="21" font-weight="800">${k+1}</text></g>`:'');
+    const L=Math.hypot(b[0]-a[0],b[1]-a[1]),deg=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,w=9-r.k*1.5,q=Math.max(.38,(L-64)/L);
+    return `<path transform="translate(${a}) rotate(${deg})" style="fill:var(--r${r.k+1})" stroke="#fff" stroke-opacity=".75" stroke-width="2.5" stroke-linejoin="round" opacity=".92" d="M18 ${-w}H${L-42}V${-w*3-1}L${L-4} 0L${L-42} ${w*3+1}V${w}H18z"/>`+
+      (list.length>1?`<g transform="translate(${a[0]+(b[0]-a[0])*q} ${a[1]+(b[1]-a[1])*q})"><circle r="17" style="fill:var(--r${r.k+1})" stroke="#fff" stroke-width="3"/><text y="7.5" text-anchor="middle" fill="#fff" font-size="21" font-weight="800">${r.k+1}</text></g>`:'');
   }).reverse().join('');
+  const row=$('hintRow');row.hidden=!hintOn()||!!arrow;
+  row.innerHTML=hints.length?hints.map((l,k)=>`<span><i class="r${k+1}">${k+1}</i><strong>${esc(sanOf(fens[view],l.pv[0]))}</strong> ${fmt(l)}</span>`).join(''):'<span>Finding the best moves…</span>';
+  $('hintBtn').setAttribute('aria-pressed',hintOn());
 }
 const boardEl=$('board');
 function sqAt(e){const r=boardEl.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/r.width*8),w=Math.floor((e.clientY-r.top)/r.height*8);return c<0||c>7||w<0||w>7?null:sqName(w,c)}
@@ -620,16 +629,16 @@ const rankOf=(i,c)=>c.a.lines.findIndex(l=>l.pv[0]===uciOf(moves[i]));
 let topAt=-1;
 function renderTop(){
   let i=view-1;if(S.mode==='play')while(i>=0&&moves[i].color!==S.color)i--;
-  const a=!drill&&i>=0?evAt(i):null,ls=a?a.lines.slice(0,3).filter(l=>l.pv[0]):[];
+  const a=!drill&&i>=0?evAt(i):null,ls=top3(a);
   topAt=i;$('top').hidden=!ls.length;if(!ls.length)return;
   const f=fens[i].split(' ');
   $('top').innerHTML=`<div class="lab">Stockfish’s top 3 for move ${f[5]}${f[1]==='w'?'':', Black'}</div>`+ls.map((l,k)=>{
     const you=l.pv[0]===uciOf(moves[i]);
-    return `<button data-u="${l.pv[0]}" class="${you?'on':''}" title="${S.mode==='analyze'?'Open this position':'Show on the board'}"><i>${k+1}</i><strong>${esc(sanOf(fens[i],l.pv[0]))}</strong><b>${fmt(l)}</b><span>${you?'Played':esc(playPv(fens[i],l.pv,6).slice(1).map(m=>m.san).join(' '))}</span></button>`}).join('');
+    return `<button data-u="${l.pv[0]}" class="${you?'on':''}" title="${S.mode==='analyze'?'Open this position':'Show on the board'}"><i class="r${k+1}">${k+1}</i><strong>${esc(sanOf(fens[i],l.pv[0]))}</strong><b>${fmt(l)}</b><span>${you?'Played':esc(playPv(fens[i],l.pv,6).slice(1).map(m=>m.san).join(' '))}</span></button>`}).join('');
 }
 function openTop(u){
   const i=topAt;
-  if(S.mode==='play'){view=i;clearMarks();arrow={uci:u};update();pump();return}
+  if(S.mode==='play'){view=i;clearMarks();arrow={uci:u,k:top3(evAt(i)).findIndex(l=>l.pv[0]===u)};update();pump();return}
   if(u===uciOf(moves[i])){go(i+1);return}
   const had=branch;view=i;applyMove(mv(u));
   if(branch&&!had){branch.at=i+1;save()} // "Back to the game" returns to the move being compared
@@ -669,7 +678,7 @@ function renderControls(){
   $('nPrev').disabled=$('nFirst').disabled=!!drill||view===0;$('nNext').disabled=$('nLast').disabled=!!drill||view===n();
   $('backBtn').disabled=!!drill||!n()||(S.mode==='analyze'&&!branch&&!!S.me);
   $('backBtn').hidden=S.mode==='analyze'&&!branch&&!!S.me;
-  $('hintBtn').disabled=drill?drill.state!=='ask':!(evAt(view)&&evAt(view).best)||!!resultAt(view)||(S.mode==='play'&&(thinking||view<n()));
+  $('hintBtn').disabled=drill?drill.state!=='ask':!canHint();
   for(const c of $('toggles').querySelectorAll('input'))c.checked=!!S[c.dataset.k];
 }
 function update(){renderBoard();renderWho();renderEval();renderMoves();renderGraph();renderCoach();renderTop();renderSummary();renderControls();renderSaved()}
@@ -681,7 +690,7 @@ onBtn('lvlSeg',b=>{S.level=[...b.parentNode.children].indexOf(b)+1;save();update
 onBtn('colSeg',b=>{S.pick=b.dataset.c;save();renderControls()});
 onBtn('tabs',b=>{const m=b.dataset.m;youTab=m==='you';if(!youTab&&m!==S.mode)setMode(m);else renderControls()});
 onBtn('moves',b=>go(+b.dataset.i));
-onBtn('lines',b=>{if(S.mode==='analyze')applyMove(mv(b.dataset.u));else{arrow={uci:b.dataset.u};drawArrows()}});
+onBtn('lines',b=>{if(S.mode==='analyze')applyMove(mv(b.dataset.u));else{arrow={uci:b.dataset.u,k:top3(evAt(view)).findIndex(l=>l.pv[0]===b.dataset.u)};drawArrows()}});
 onBtn('top',b=>openTop(b.dataset.u));
 $('toggles').addEventListener('change',e=>{S[e.target.dataset.k]=e.target.checked;save();update()});
 $('saveBtn').onclick=toggleSaved;
@@ -696,10 +705,9 @@ $('savedBox').addEventListener('click',e=>{
 $('newBtn').onclick=newGame;$('backBtn').onclick=undo;
 $('flipBtn').onclick=()=>{S.orient=S.orient==='w'?'b':'w';save();update()};
 $('hintBtn').onclick=()=>{
-  const best=drill?drill.item.best:evAt(view)&&evAt(view).best;
-  if(!best)return;
+  const best=drill&&drill.item.best;
   if(drill){sel=best.slice(0,2);targets=[];drill.failed=true;renderBoard();return} // practice hint: only which piece
-  arrow={uci:best};drawArrows();
+  hint={fen:fens[view],on:arrow?true:!hintOn()};arrow=null;drawArrows();
 };
 $('nFirst').onclick=()=>go(0);$('nPrev').onclick=()=>go(view-1);$('nNext').onclick=()=>go(view+1);$('nLast').onclick=()=>go(n());
 document.addEventListener('keydown',e=>{
@@ -713,7 +721,7 @@ onBtn('cbtns',b=>{
   if(a==='review'){setMode('analyze');go(0)}
   if(a==='main')backToGame();
   if(a==='retry')retryFrom(i);
-  if(a==='better'){const c=classify(i);if(!c)return;view=i;clearMarks();arrow=c.a.lines.slice(0,3).filter(l=>l.pv[0]).map(l=>({uci:l.pv[0]}));update();pump()}
+  if(a==='better'){const c=classify(i);if(!c)return;view=i;clearMarks();arrow=top3(c.a).map(l=>({uci:l.pv[0]}));update();pump()}
   if(a==='mist'){
     const k=moves.findIndex((m,j)=>j>=i&&m.color===S.me&&BAD.includes((classify(j)||{}).cls));
     if(k<0){const all=moves.every((m,j)=>classify(j));setCoach(all?'No more mistakes':'Still analysing',all?'var(--best)':'',all?'None after this point.':'No mistakes found so far. Try again in a moment.',btn('mist','Look again from the start'));return}
