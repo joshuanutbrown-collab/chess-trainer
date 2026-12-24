@@ -688,7 +688,7 @@ function renderLive(){
   el.innerHTML=['w','b'].map(s=>{
     let i=view-1;while(i>=0&&moves[i].color!==s)i--;
     const c=i>=0?classify(i):null;
-    return `<div><i class="chip ${s}"></i><strong${wait?' class="wait"':''}>${pct(at[s])}</strong><span>${s==='w'?'White':'Black'} accuracy<br>${i<0?'No move yet':`${esc(moves[i].san)}: ${c?`<b>${pct(c.acc)}</b>`:'checking…'}`}</span></div>`;
+    return `<div><i class="chip ${s}"></i><strong${wait?' class="wait"':''}>${pct(at[s])}</strong><span>${s==='w'?'White':'Black'} overall<br>${i<0?'No move yet':`${esc(moves[i].san)}: ${c?`<b>${pct(c.acc)}</b>`:'checking…'}`}</span></div>`;
   }).join('');
 }
 function renderAccuracy(){
